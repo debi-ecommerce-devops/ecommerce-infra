@@ -9,12 +9,12 @@ data:
   AllowedOrigins: "*"
 
   # Users Service Config
-  USERS_DB_HOST: "users-db"
+  USERS_DB_HOST: "aws_db_instance.users_postgres.address" # "users-db"
   USERS_DB_PORT: "5432"
   USERS_DB_NAME: "eCommerceUsers"
 
   # Products Service Config
-  PRODUCTS_DB_HOST: "products-db"
+  PRODUCTS_DB_HOST: "aws_db_instance.products_mysql.address" # "products-db"
   PRODUCTS_DB_PORT: "3306"
   PRODUCTS_DB_NAME: "eCommerceProducts"
   PRODUCTS_DB_USER: "root"
