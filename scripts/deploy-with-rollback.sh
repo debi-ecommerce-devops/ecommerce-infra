@@ -44,6 +44,26 @@ deploy_and_verify() {
 
 echo "[INFO] Applying declarative manifests via Kustomize..."
 if [[ -d "k8s-overlays/eks" ]]; then
+  if [[ ! -f "k8s-overlays/eks/rds-patch.yaml" ]]; then
+    echo "[INFO] Creating placeholder rds-patch.yaml for Kustomize build..."
+    cat << 'EOF' > k8s-overlays/eks/rds-patch.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ecommerce-config
+  namespace: ecommerce
+data:
+  USERS_DB_HOST: "users-db"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: ecommerce-secrets
+  namespace: ecommerce
+stringData:
+  POSTGRES_USER: "postgres"
+EOF
+  fi
   kubectl apply -k k8s-overlays/eks/
 else
   kubectl apply -k k8s/
