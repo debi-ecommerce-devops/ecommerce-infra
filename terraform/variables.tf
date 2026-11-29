@@ -22,18 +22,6 @@ variable "vpc_cidr" {
   default     = "10.0.0.0/16"
 }
 
-variable "ec2_instance_type" {
-  description = "EC2 instance size for microservice application nodes (Free Tier eligible)"
-  type        = string
-  default     = "t3.small"
-}
-
-variable "ssh_allowed_cidr" {
-  description = "CIDR allowed to SSH into EC2 nodes"
-  type        = string
-  default     = "0.0.0.0/0"
-}
-
 variable "rds_instance_class" {
   description = "Instance class for RDS PostgreSQL and MySQL databases"
   type        = string
@@ -62,4 +50,22 @@ variable "mysql_master_password" {
   description = "Master password for Products MySQL RDS"
   type        = string
   sensitive   = true
+}
+
+variable "eks_version" {
+  description = "Kubernetes version for the EKS cluster"
+  type        = string
+  default     = "1.33"
+}
+
+variable "eks_node_instance_type" {
+  description = "Worker node instance type (m7i-flex.large is Free Tier eligible and allows ~29 pods/node)"
+  type        = string
+  default     = "m7i-flex.large"
+}
+
+variable "eks_node_count" {
+  description = "Desired number of EKS worker nodes"
+  type        = number
+  default     = 2
 }

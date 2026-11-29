@@ -9,3 +9,4 @@ tfplan
 !*.tfvars.example
 .DS_Store
 Thumbs.db
+k8s-overlays/eks/rds-patch.yaml

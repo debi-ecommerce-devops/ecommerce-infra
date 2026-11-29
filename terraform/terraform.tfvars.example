@@ -1,9 +1,10 @@
 aws_region               = "us-east-1"
 project_name             = "depi-ecommerce"
 environment              = "prod"
-ec2_instance_type        = "t3.small"
 rds_instance_class       = "db.t3.micro"
 postgres_master_username = "postgres"
 postgres_master_password = "ChangeMe_PostgresStrongPass2026!"
 mysql_master_username    = "admin"
 mysql_master_password    = "ChangeMe_MySqlStrongPass2026!"
+eks_node_instance_type = "m7i-flex.large"
+eks_node_count         = 2
