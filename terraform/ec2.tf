@@ -70,6 +70,16 @@ resource "aws_launch_template" "ecommerce_nodes" {
 
   vpc_security_group_ids = [aws_security_group.ec2_sg.id]
 
+  block_device_mappings {
+    device_name = "/dev/sda1"
+    ebs {
+      volume_size           = 30
+      volume_type           = "gp3"
+      delete_on_termination = true
+      encrypted             = true
+    }
+  }
+
   user_data = base64encode(<<-EOF
               #!/bin/bash
               set -euxo pipefail
