@@ -125,6 +125,22 @@ resource "aws_security_group" "ec2_sg" {
   }
 
   ingress {
+    description = "Grafana Observability UI"
+    from_port   = 3000
+    to_port     = 3000
+    protocol    = "tcp"
+    cidr_blocks = [var.ssh_allowed_cidr]
+  }
+
+  ingress {
+    description = "Prometheus Targets & Alerts UI"
+    from_port   = 9090
+    to_port     = 9090
+    protocol    = "tcp"
+    cidr_blocks = [var.ssh_allowed_cidr]
+  }
+
+  ingress {
     description = "Internal Cluster Communication"
     from_port   = 0
     to_port     = 0

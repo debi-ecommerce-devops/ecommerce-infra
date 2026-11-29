@@ -49,6 +49,11 @@ resource "aws_iam_role_policy" "ec2_s3_access" {
   })
 }
 
+resource "aws_iam_role_policy_attachment" "ec2_ssm_core" {
+  role       = aws_iam_role.ec2_role.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+}
+
 resource "aws_iam_instance_profile" "ec2_profile" {
   name = "${var.project_name}-ec2-profile"
   role = aws_iam_role.ec2_role.name
@@ -68,11 +73,40 @@ resource "aws_launch_template" "ecommerce_nodes" {
   user_data = base64encode(<<-EOF
               #!/bin/bash
               set -euxo pipefail
+
+              # Configure 2GB Swap for smooth multi-container builds
+              if [ ! -f /swapfile ]; then
+                fallocate -l 2G /swapfile
+                chmod 600 /swapfile
+                mkswap /swapfile
+                swapon /swapfile
+                echo '/swapfile none swap sw 0 0' >> /etc/fstab
+              fi
+
               apt-get update -y
-              apt-get install -y ca-certificates curl git docker.io docker-compose-v2 nginx
+              apt-get install -y ca-certificates curl git docker.io docker-compose-v2
               systemctl enable --now docker
-              systemctl enable --now nginx
               usermod -aG docker ubuntu
+
+              mkdir -p /opt/depi-project
+              cd /opt/depi-project
+              for repo in users-api products-api orders-api api-gateway ecommerce-frontend ecommerce-infra; do
+                rm -rf "$${repo}"
+                git clone --depth 1 "https://github.com/debi-ecommerce-devops/$${repo}.git"
+              done
+
+              cat <<ENVEOF > /opt/depi-project/ecommerce-infra/.env
+              USERS_DB_HOST=${aws_db_instance.users_postgres.address}
+              POSTGRES_USER=${var.postgres_master_username}
+              POSTGRES_PASSWORD=${var.postgres_master_password}
+              PRODUCTS_DB_HOST=${aws_db_instance.products_mysql.address}
+              MYSQL_USER=${var.mysql_master_username}
+              MYSQL_ROOT_PASSWORD=${var.mysql_master_password}
+              GATEWAY_BASE_URL=http://${aws_lb.ecommerce_alb.dns_name}
+              ENVEOF
+
+              cd /opt/depi-project/ecommerce-infra
+              docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up --build -d
               EOF
   )
 
@@ -85,12 +119,13 @@ resource "aws_launch_template" "ecommerce_nodes" {
 }
 
 resource "aws_autoscaling_group" "ecommerce_asg" {
-  name                = "${var.project_name}-asg"
-  min_size            = 2
-  max_size            = 4
-  desired_capacity    = 2
-  vpc_zone_identifier = aws_subnet.public[*].id
-  health_check_type   = "ELB"
+  name                      = "${var.project_name}-asg"
+  min_size                  = 1
+  max_size                  = 3
+  desired_capacity          = 1
+  vpc_zone_identifier       = aws_subnet.public[*].id
+  health_check_type         = "EC2"
+  health_check_grace_period = 300
 
   target_group_arns = [
     aws_lb_target_group.frontend_tg.arn,

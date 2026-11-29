@@ -1,7 +1,7 @@
 aws_region               = "us-east-1"
 project_name             = "depi-ecommerce"
 environment              = "prod"
-ec2_instance_type        = "t3.medium"
+ec2_instance_type        = "t3.small"
 rds_instance_class       = "db.t3.micro"
 postgres_master_username = "postgres"
 postgres_master_password = "ChangeMe_PostgresStrongPass2026!"

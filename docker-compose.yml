@@ -118,7 +118,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       SWAGGER_ENABLED: "true"
-      DB_HOST: users-db
+      DB_HOST: ${USERS_DB_HOST:-users-db}
       DB_PORT: "5432"
       DB_NAME: eCommerceUsers
       DB_USERNAME: ${POSTGRES_USER:-postgres}
@@ -148,10 +148,10 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       SWAGGER_ENABLED: "true"
-      DB_HOST: products-db
+      DB_HOST: ${PRODUCTS_DB_HOST:-products-db}
       DB_PORT: "3306"
       DB_NAME: eCommerceProducts
-      DB_USER: root
+      DB_USER: ${MYSQL_USER:-root}
       DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
       RABBITMQ_HOST: event-bus
       RABBITMQ_PORT: "5672"
