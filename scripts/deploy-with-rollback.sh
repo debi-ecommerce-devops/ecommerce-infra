@@ -43,7 +43,11 @@ deploy_and_verify() {
 }
 
 echo "[INFO] Applying declarative manifests via Kustomize..."
-kubectl apply -k k8s/
+if [[ -d "k8s-overlays/eks" ]]; then
+  kubectl apply -k k8s-overlays/eks/
+else
+  kubectl apply -k k8s/
+fi
 
 if [[ "${TARGET_SERVICE}" == "all" ]]; then
   for s in "${SERVICES[@]}"; do
