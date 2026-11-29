@@ -1,0 +1,39 @@
+---
+- name: "04 - Install & Configure Edge Nginx Reverse Proxy"
+  hosts: reverse_proxy
+  become: true
+  tasks:
+    - name: Install Nginx package
+      ansible.builtin.apt:
+        name: nginx
+        state: present
+        update_cache: true
+
+    - name: Remove default Nginx site
+      ansible.builtin.file:
+        path: /etc/nginx/sites-enabled/default
+        state: absent
+      notify: Reload Nginx
+
+    - name: Deploy eCommerce Reverse Proxy Configuration
+      ansible.builtin.copy:
+        src: ../../nginx/nginx.conf
+        dest: /etc/nginx/conf.d/ecommerce.conf
+        mode: "0644"
+      notify: Reload Nginx
+
+    - name: Validate Nginx syntax
+      ansible.builtin.command: nginx -t
+      changed_when: false
+
+    - name: Ensure Nginx service is enabled and active
+      ansible.builtin.systemd:
+        name: nginx
+        enabled: true
+        state: started
+
+  handlers:
+    - name: Reload Nginx
+      ansible.builtin.systemd:
+        name: nginx
+        state: reloaded

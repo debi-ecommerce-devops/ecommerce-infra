@@ -1,0 +1,311 @@
+services:
+  # ========================================================
+  # 1. Databases & Infrastructure
+  # ========================================================
+
+  users-db:
+    image: postgres:17-alpine
+    container_name: users-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-eCommerceUsers}
+    ports:
+      - "5432:5432"
+    volumes:
+      - users_pgdata:/var/lib/postgresql/data
+      - ./database-init/init-users-db.sql:/docker-entrypoint-initdb.d/init-users-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d eCommerceUsers"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - ecommerce-network
+
+  products-db:
+    image: mysql:8.4
+    container_name: products-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-eCommerceProducts}
+    ports:
+      - "3306:3306"
+    volumes:
+      - products_mydata:/var/lib/mysql
+      - ./database-init/init-products-db.sql:/docker-entrypoint-initdb.d/init-products-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p$${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - ecommerce-network
+
+  orders-db:
+    image: mongo:7.0
+    container_name: orders-db
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_DATABASE: ${MONGO_INITDB_DATABASE:-eCommerceOrders}
+    ports:
+      - "27017:27017"
+    volumes:
+      - orders_mongodata:/data/db
+      - ./database-init/init-orders-db.js:/docker-entrypoint-initdb.d/init-orders-db.js:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval \"db.adminCommand('ping').ok\" | grep 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - ecommerce-network
+
+  orders-cache:
+    image: redis:7-alpine
+    container_name: orders-cache
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - ecommerce-network
+
+  event-bus:
+    image: rabbitmq:3-management-alpine
+    container_name: event-bus
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - ecommerce-network
+
+  # ========================================================
+  # 2. Application Microservices
+  # ========================================================
+
+  users-api:
+    image: ghcr.io/debi-ecommerce-devops/users-api:latest
+    build:
+      context: ../users-api
+      dockerfile: Dockerfile
+    container_name: users-api
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      SWAGGER_ENABLED: "true"
+      DB_HOST: users-db
+      DB_PORT: "5432"
+      DB_NAME: eCommerceUsers
+      DB_USERNAME: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      AllowedOrigins: "*"
+    ports:
+      - "5001:8080"
+    depends_on:
+      users-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      - ecommerce-network
+
+  products-api:
+    image: ghcr.io/debi-ecommerce-devops/products-api:latest
+    build:
+      context: ../products-api
+      dockerfile: Dockerfile
+    container_name: products-api
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      SWAGGER_ENABLED: "true"
+      DB_HOST: products-db
+      DB_PORT: "3306"
+      DB_NAME: eCommerceProducts
+      DB_USER: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      RABBITMQ_HOST: event-bus
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USERNAME: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      AllowedOrigins: "*"
+    ports:
+      - "5002:8080"
+    depends_on:
+      products-db:
+        condition: service_healthy
+      event-bus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      - ecommerce-network
+
+  orders-api:
+    image: ghcr.io/debi-ecommerce-devops/orders-api:latest
+    build:
+      context: ../orders-api
+      dockerfile: Dockerfile
+    container_name: orders-api
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      SWAGGER_ENABLED: "true"
+      DB_HOST: orders-db
+      DB_PORT: "27017"
+      DB_NAME: eCommerceOrders
+      USERS_MICROSERVICE_NAME: users-api
+      USERS_MICROSERVICE_PORT: "8080"
+      PRODUCTS_MICROSERVICE_NAME: products-api
+      PRODUCTS_MICROSERVICE_PORT: "8080"
+      REDIS_HOST: orders-cache
+      REDIS_PORT: "6379"
+      RABBITMQ_HOST: event-bus
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USERNAME: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      AllowedOrigins: "*"
+    ports:
+      - "5003:8080"
+    depends_on:
+      orders-db:
+        condition: service_healthy
+      orders-cache:
+        condition: service_healthy
+      event-bus:
+        condition: service_healthy
+      users-api:
+        condition: service_started
+      products-api:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      - ecommerce-network
+
+  # ========================================================
+  # 3. API Gateway & Frontend
+  # ========================================================
+
+  api-gateway:
+    image: ghcr.io/debi-ecommerce-devops/api-gateway:latest
+    build:
+      context: ../api-gateway
+      dockerfile: Dockerfile
+    container_name: api-gateway
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      USERS_MICROSERVICE_NAME: users-api
+      USERS_MICROSERVICE_PORT: "8080"
+      PRODUCTS_MICROSERVICE_NAME: products-api
+      PRODUCTS_MICROSERVICE_PORT: "8080"
+      ORDERS_MICROSERVICE_NAME: orders-api
+      ORDERS_MICROSERVICE_PORT: "8080"
+      GATEWAY_BASE_URL: "http://localhost:5000"
+      AllowedOrigins: "*"
+    ports:
+      - "5000:8080"
+    depends_on:
+      users-api:
+        condition: service_started
+      products-api:
+        condition: service_started
+      orders-api:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - ecommerce-network
+
+  ecommerce-frontend:
+    image: ghcr.io/debi-ecommerce-devops/ecommerce-frontend:latest
+    build:
+      context: ../ecommerce-frontend
+      dockerfile: Dockerfile
+    container_name: ecommerce-frontend
+    restart: unless-stopped
+    ports:
+      - "5173:80"
+    depends_on:
+      api-gateway:
+        condition: service_started
+    networks:
+      - ecommerce-network
+
+  nginx-reverse-proxy:
+    image: nginx:1.27-alpine
+    container_name: nginx-reverse-proxy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      ecommerce-frontend:
+        condition: service_started
+      api-gateway:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost/nginx-health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - ecommerce-network
+
+# ========================================================
+# Networks & Volumes
+# ========================================================
+
+networks:
+  ecommerce-network:
+    driver: bridge
+
+volumes:
+  users_pgdata:
+  products_mydata:
+  orders_mongodata:
+  redis_data:
+  rabbitmq_data:

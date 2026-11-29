@@ -1,0 +1,16 @@
+---
+project_name: "depi-ecommerce"
+deploy_dir: "/opt/depi-ecommerce"
+k8s_namespace: "ecommerce"
+kubectl_version: "v1.31.2"
+docker_users:
+  - ubuntu
+
+allowed_tcp_ports:
+  - 22     # SSH
+  - 80     # HTTP (Nginx / Ingress)
+  - 443    # HTTPS
+  - 3000   # Grafana Dashboard
+  - 5000   # Ocelot API Gateway
+  - 6443   # Kubernetes API Server
+  - 9090   # Prometheus UI

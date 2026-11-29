@@ -1,0 +1,165 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ecommerce-config
+  namespace: ecommerce
+data:
+  ASPNETCORE_ENVIRONMENT: "Production"
+  SWAGGER_ENABLED: "true"
+  AllowedOrigins: "*"
+
+  # Users Service Config
+  USERS_DB_HOST: "users-db"
+  USERS_DB_PORT: "5432"
+  USERS_DB_NAME: "eCommerceUsers"
+
+  # Products Service Config
+  PRODUCTS_DB_HOST: "products-db"
+  PRODUCTS_DB_PORT: "3306"
+  PRODUCTS_DB_NAME: "eCommerceProducts"
+  PRODUCTS_DB_USER: "root"
+
+  # Orders Service Config
+  ORDERS_DB_HOST: "orders-db"
+  ORDERS_DB_PORT: "27017"
+  ORDERS_DB_NAME: "eCommerceOrders"
+  REDIS_HOST: "orders-cache"
+  REDIS_PORT: "6379"
+
+  # Service Discovery in K8s (ClusterIP DNS)
+  USERS_MICROSERVICE_NAME: "users-api"
+  USERS_MICROSERVICE_PORT: "8080"
+  PRODUCTS_MICROSERVICE_NAME: "products-api"
+  PRODUCTS_MICROSERVICE_PORT: "8080"
+  ORDERS_MICROSERVICE_NAME: "orders-api"
+  ORDERS_MICROSERVICE_PORT: "8080"
+  GATEWAY_BASE_URL: "http://api-gateway:8080"
+
+  # RabbitMQ Broker Config
+  RABBITMQ_HOST: "event-bus"
+  RABBITMQ_PORT: "5672"
+  RABBITMQ_PRODUCT_EXCHANGE: "product.exchange"
+  RABBITMQ_PRODUCT_UPDATE_NAME_ROUTING_KEY: "product.update.name"
+  RABBITMQ_PRODUCT_DELETE_ROUTING_KEY: "product.delete"
+  RABBITMQ_PRODUCT_UPDATE_QUEUE: "product.update.queue"
+  RABBITMQ_PRODUCT_DELETE_QUEUE: "product.delete.queue"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: users-db-init-script
+  namespace: ecommerce
+data:
+  init-users-db.sql: |
+    CREATE TABLE IF NOT EXISTS public."Users"
+    (
+        "UserID" uuid NOT NULL,
+        "PersonName" character varying(50) COLLATE pg_catalog."default" NOT NULL,
+        "Email" character varying(50) COLLATE pg_catalog."default" NOT NULL,
+        "Password" character varying(50) COLLATE pg_catalog."default" NOT NULL,
+        "Gender" character varying(15) COLLATE pg_catalog."default",
+        CONSTRAINT "Users_pkey" PRIMARY KEY ("UserID")
+    );
+
+    INSERT INTO public."Users" ("UserID", "Email", "PersonName", "Gender", "Password")
+    VALUES 
+    ('c32f8b42-60e6-4c02-90a7-9143ab37189f', 'test1@example.com', 'John Doe', 'Male', 'password1'),
+    ('8ff22c7d-18c7-4ef0-a0ac-988ecb2ac7f5', 'test2@example.com', 'Jane Smith', 'Female', 'password2')
+    ON CONFLICT ("UserID") DO NOTHING;
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: products-db-init-script
+  namespace: ecommerce
+data:
+  init-products-db.sql: |
+    CREATE DATABASE IF NOT EXISTS eCommerceProducts;
+    USE eCommerceProducts;
+
+    CREATE TABLE IF NOT EXISTS `__EFMigrationsHistory` (
+      `MigrationId` varchar(150) NOT NULL,
+      `ProductVersion` varchar(32) NOT NULL,
+      PRIMARY KEY (`MigrationId`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+    INSERT IGNORE INTO `__EFMigrationsHistory` (`MigrationId`, `ProductVersion`)
+    VALUES ('20260705223334_InitialCreate', '10.0.0');
+
+    CREATE TABLE IF NOT EXISTS `Products` (
+      `ProductID` varchar(36) NOT NULL,
+      `ProductName` varchar(100) DEFAULT NULL,
+      `Category` varchar(50) DEFAULT NULL,
+      `UnitPrice` double DEFAULT NULL,
+      `QuantityInStock` int DEFAULT NULL,
+      PRIMARY KEY (`ProductID`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+    INSERT IGNORE INTO `Products` (`ProductID`, `ProductName`, `Category`, `UnitPrice`, `QuantityInStock`) VALUES
+      ('1a9df78b-3f46-4c3d-9f2a-1b9f69292a77', 'Apple iPhone 15 Pro Max', 'Electronics', 1299.99, 50),
+      ('2c8e8e7c-97a3-4b11-9a1b-4dbe681cfe17', 'Samsung Foldable Smart Phone 2', 'Electronics', 1499.99, 100),
+      ('3f3e8b3a-4a50-4cd0-8d8e-1e178ae2cfc1', 'Ergonomic Office Chair', 'Furniture', 249.99, 25),
+      ('4c9b6f71-6c5d-485f-8db2-58011a236b63', 'Coffee Table with Storage', 'Furniture', 179.99, 30),
+      ('5d7e36bf-65c3-4a71-bf97-740d561d8b65', 'Samsung QLED 75 inch', 'Electronics', 1999.99, 20),
+      ('6a14f510-72c1-42c8-9a5a-8ef8f3f45a0d', 'Running Shoes', 'Accessories', 49.99, 75),
+      ('7b39ef14-932b-4c84-9187-55b748d2b28f', 'Anti-Theft Laptop Backpack', 'Accessories', 59.99, 60),
+      ('8c5f6e73-68fc-49d9-99b4-aecc3706a4f4', 'LG OLED 65 inch', 'Electronics', 1499.99, 15),
+      ('9e7e7085-6f4e-4921-8f15-c59f084080f9', 'Modern Dining Table', 'Furniture', 699.99, 10),
+      ('10d7b110-ecdb-4921-85a4-58a5d1b32bf4', 'PlayStation 5', 'Electronics', 499.99, 40),
+      ('11f2e86a-9d5d-42f9-b3c2-3e4d652e3df8', 'Executive Office Desk', 'Furniture', 299.99, 18),
+      ('12b369b7-9101-41b1-a653-6c6c9a4fe1e4', 'Breville Smart Blender', 'HomeAppliances', 129.99, 50);
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: orders-db-init-script
+  namespace: ecommerce
+data:
+  init-orders-db.js: |
+    const targetDb = db.getSiblingDB("eCommerceOrders");
+    const orders = [
+        {
+            "_id": "4d9b6010-48e6-4a0e-bd4e-461c85c32c1d",
+            "UserID": "c32f8b42-60e6-4c02-90a7-9143ab37189f",
+            "OrderDate": ISODate("2025-10-20T08:00:00Z"),
+            "TotalBill": NumberDecimal("2799.98"),
+            "OrderItems": [
+                { "ProductID": "1a9df78b-3f46-4c3d-9f2a-1b9f69292a77", "UnitPrice": NumberDecimal("1299.99"), "Quantity": 1, "TotalPrice": NumberDecimal("1299.99") },
+                { "ProductID": "2c8e8e7c-97a3-4b11-9a1b-4dbe681cfe17", "UnitPrice": NumberDecimal("1499.99"), "Quantity": 1, "TotalPrice": NumberDecimal("1499.99") }
+            ]
+        },
+        {
+            "_id": "62c2fb9c-b36e-497e-b0b7-f07c6c3c22b2",
+            "UserID": "8ff22c7d-18c7-4ef0-a0ac-988ecb2ac7f5",
+            "OrderDate": ISODate("2025-10-21T09:00:00Z"),
+            "TotalBill": NumberDecimal("969.95"),
+            "OrderItems": [
+                { "ProductID": "3f3e8b3a-4a50-4cd0-8d8e-1e178ae2cfc1", "UnitPrice": NumberDecimal("249.99"), "Quantity": 1, "TotalPrice": NumberDecimal("249.99") },
+                { "ProductID": "4c9b6f71-6c5d-485f-8db2-58011a236b63", "UnitPrice": NumberDecimal("179.99"), "Quantity": 4, "TotalPrice": NumberDecimal("719.96") }
+            ]
+        },
+        {
+            "_id": "e3f6d6b7-bc84-48e3-8d22-961e1e084f0e",
+            "UserID": "8ff22c7d-18c7-4ef0-a0ac-988ecb2ac7f5",
+            "OrderDate": ISODate("2025-10-22T10:00:00Z"),
+            "TotalBill": NumberDecimal("5499.88"),
+            "OrderItems": [
+                { "ProductID": "3f3e8b3a-4a50-4cd0-8d8e-1e178ae2cfc1", "UnitPrice": NumberDecimal("249.99"), "Quantity": 10, "TotalPrice": NumberDecimal("2499.90") },
+                { "ProductID": "2c8e8e7c-97a3-4b11-9a1b-4dbe681cfe17", "UnitPrice": NumberDecimal("1499.99"), "Quantity": 2, "TotalPrice": NumberDecimal("2999.98") }
+            ]
+        },
+        {
+            "_id": "e2a3ff6b-ba0e-463e-bc07-aa4421317a53",
+            "UserID": "c32f8b42-60e6-4c02-90a7-9143ab37189f",
+            "OrderDate": ISODate("2025-03-01T17:00:00Z"),
+            "TotalBill": NumberDecimal("6529.89"),
+            "OrderItems": [
+                { "ProductID": "5d7e36bf-65c3-4a71-bf97-740d561d8b65", "UnitPrice": NumberDecimal("1999.99"), "Quantity": 3, "TotalPrice": NumberDecimal("5999.97") },
+                { "ProductID": "6a14f510-72c1-42c8-9a5a-8ef8f3f45a0d", "UnitPrice": NumberDecimal("49.99"), "Quantity": 7, "TotalPrice": NumberDecimal("349.93") },
+                { "ProductID": "4c9b6f71-6c5d-485f-8db2-58011a236b63", "UnitPrice": NumberDecimal("179.99"), "Quantity": 1, "TotalPrice": NumberDecimal("179.99") }
+            ]
+        }
+    ];
+    orders.forEach(order => {
+        targetDb.Orders.replaceOne({ _id: order._id }, order, { upsert: true });
+    });

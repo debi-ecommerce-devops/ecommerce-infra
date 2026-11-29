@@ -1,0 +1,25 @@
+---
+- name: "03 - Install Kubernetes Tooling & Lightweight K3s Cluster"
+  hosts: k8s_cluster
+  become: true
+  tasks:
+    - name: Download kubectl binary
+      ansible.builtin.get_url:
+        url: "https://dl.k8s.io/release/{{ kubectl_version }}/bin/linux/amd64/kubectl"
+        dest: /usr/local/bin/kubectl
+        mode: "0755"
+
+    - name: Install K3s Kubernetes control plane (includes Metrics Server for HPA)
+      ansible.builtin.shell: |
+        curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="--disable traefik --write-kubeconfig-mode 644" sh -
+      args:
+        creates: /usr/local/bin/k3s
+      when: k3s_role | default('server') == 'server'
+
+    - name: Install NGINX Ingress Controller on cluster
+      ansible.builtin.command: >
+        kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.11.3/deploy/static/provider/cloud/deploy.yaml
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+      changed_when: false
+      when: k3s_role | default('server') == 'server'

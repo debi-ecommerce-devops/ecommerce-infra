@@ -1,0 +1,11 @@
+---
+# ==============================================================================
+# Master Ansible Playbook — DEPI eCommerce Platform Automated Provisioning
+# Usage: cd ansible && ansible-playbook site.yml
+# ==============================================================================
+
+- import_playbook: playbooks/01-server-hardening.yml
+- import_playbook: playbooks/02-install-docker.yml
+- import_playbook: playbooks/03-install-kubernetes.yml
+- import_playbook: playbooks/04-configure-nginx.yml
+- import_playbook: playbooks/05-deploy-ecommerce.yml

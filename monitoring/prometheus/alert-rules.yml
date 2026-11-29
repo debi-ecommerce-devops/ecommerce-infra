@@ -1,0 +1,29 @@
+groups:
+  - name: ecommerce_platform_alerts
+    rules:
+      - alert: MicroserviceDown
+        expr: probe_success{job="ecommerce-microservices-health"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Microservice endpoint down: {{ $labels.instance }}"
+          description: "Endpoint {{ $labels.instance }} failed HTTP readiness probe for more than 30 seconds."
+
+      - alert: HighHealthCheckLatency
+        expr: probe_duration_seconds{job="ecommerce-microservices-health"} > 1.5
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High probe latency on {{ $labels.instance }}"
+          description: "Health endpoint {{ $labels.instance }} is taking {{ $value }}s (> 1.5s threshold)."
+
+      - alert: RedisCacheDown
+        expr: redis_up == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Orders Redis Cache is unreachable"
+          description: "Redis exporter reports orders-cache is down."

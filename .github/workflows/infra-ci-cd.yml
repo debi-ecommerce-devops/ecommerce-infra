@@ -1,0 +1,57 @@
+name: CI/CD - Infrastructure & Kubernetes Validation
+
+on:
+  push:
+    branches: [ "main", "develop" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  validate-iac:
+    name: Validate Terraform, Kubernetes, Ansible & Compose
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Infrastructure Code
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.x
+
+      - name: Terraform Format & Validate (AWS EC2, RDS, S3, ELB)
+        working-directory: ./terraform
+        run: |
+          terraform fmt -check
+          terraform init -backend=false
+          terraform validate
+
+      - name: Validate Kubernetes Manifests & HPA (Kustomize)
+        run: |
+          kubectl kustomize k8s/ > /tmp/rendered-k8s.yaml
+          grep -q "HorizontalPodAutoscaler" /tmp/rendered-k8s.yaml
+
+      - name: Lint Ansible Playbooks Syntax
+        run: |
+          sudo apt-get update -y && sudo apt-get install -y ansible
+          cd ansible && ansible-playbook -i inventory.ini site.yml --syntax-check
+
+  deploy-platform:
+    name: Deploy Platform to K8s (with Automated Rollback)
+    needs: validate-iac
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.ENABLE_K8S_DEPLOY == 'true'
+    steps:
+      - name: Checkout Infrastructure Code
+        uses: actions/checkout@v4
+
+      - name: Configure kubectl
+        run: |
+          mkdir -p $HOME/.kube
+          echo "${{ secrets.KUBE_CONFIG_DATA }}" | base64 -d > $HOME/.kube/config
+
+      - name: Execute Zero-Downtime Rollout & Rollback Guard
+        run: |
+          chmod +x ./scripts/deploy-with-rollback.sh
+          ./scripts/deploy-with-rollback.sh all latest

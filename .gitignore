@@ -1,0 +1,9 @@
+.env
+*.local
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+.DS_Store
+Thumbs.db
